@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIP 患者个案协同管理平台</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1"></script>
+<style>
+:root {
+  --bg: #f5f6f8; --card: #ffffff; --border: #e6e8eb;
+  --text: #1f2329; --text2: #5a6472; --text3: #8b93a1;
+  --primary: #4c6ef5; --primary-light: #edf1ff;
+  --danger: #e5484d; --danger-light: #fdecec;
+  --warn: #f5a623; --warn-light: #fdf3e2;
+  --ok: #18a058; --ok-light: #e6f7ee;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(16,24,40,.06), 0 1px 2px rgba(16,24,40,.04);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; }
+button { cursor: pointer; font-family: inherit; }
+.hidden { display: none !important; }
+
+.topbar { background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; height: 56px; position: sticky; top: 0; z-index: 50; }
+.brand { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.brand .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.brand .sub { font-size: 12px; color: var(--text3); font-weight: 400; margin-left: 4px; }
+.topbar .spacer { flex: 1; }
+.sync-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text3); margin-right: 14px; }
+.sync-dot .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.sync-dot.offline .dot { background: var(--warn); }
+.role-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; background: var(--primary-light); color: var(--primary); }
+.role-badge .dot { width: 8px; height: 8px; border-radius: 50%; }
+.topbar .logout { font-size: 12px; color: var(--text2); border: none; background: none; margin-left: 10px; }
+.topbar .logout:hover { color: var(--danger); }
+
+.layout { display: flex; min-height: calc(100vh - 56px); }
+.sidebar { width: 200px; background: #fff; border-right: 1px solid var(--border); padding: 16px 10px; flex-shrink: 0; position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: var(--text2); cursor: pointer; font-size: 14px; margin-bottom: 2px; border: none; background: none; width: 100%; text-align: left; }
+.nav-item:hover { background: #f2f4f7; }
+.nav-item.active { background: var(--primary-light); color: var(--primary); font-weight: 600; }
+.nav-item .ic { font-size: 16px; }
+.main { flex: 1; padding: 20px; min-width: 0; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.card-h { padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+.card-b { padding: 16px 18px; }
+.card-title { font-weight: 700; font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.card-sub { font-size: 12px; color: var(--text3); font-weight: 400; margin-left: auto; }
+
+.grid { display: grid; gap: 16px; }
+.grid-2 { grid-template-columns: 1fr 1fr; }
+.grid-4 { grid-template-columns: repeat(4, 1fr); }
+.section-gap { margin-top: 16px; }
+@media (max-width: 1100px) { .grid-4 { grid-template-columns: 1fr 1fr; } .grid-2 { grid-template-columns: 1fr; } }
+
+.stat { padding: 16px 18px; }
+.stat-label { font-size: 12px; color: var(--text3); }
+.stat-value { font-size: 26px; font-weight: 700; margin: 4px 0 2px; }
+.stat-foot { font-size: 12px; color: var(--text3); }
+
+.tag, .badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+.badge-red { background: var(--danger-light); color: var(--danger); }
+.badge-orange { background: var(--warn-light); color: #b87600; }
+.badge-green { background: var(--ok-light); color: var(--ok); }
+.badge-blue { background: var(--primary-light); color: var(--primary); }
+.badge-gray { background: #f2f4f7; color: var(--text2); }
+
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid transparent; transition: .15s; }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: #3b5bdb; }
+.btn-outline { background: #fff; border-color: var(--border); color: var(--text); }
+.btn-outline:hover { border-color: var(--primary); color: var(--primary); }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.ct-action { color: var(--primary); cursor: pointer; font-weight: 600; font-size: 13px; }
+
+input, textarea, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; font-family: inherit; color: var(--text); background: #fff; outline: none; }
+input:focus, textarea:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(76,110,245,.12); }
+textarea { resize: vertical; min-height: 80px; }
+.field { margin-bottom: 14px; }
+.field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text2); }
+
+.dim-row { margin-bottom: 12px; }
+.dim-head { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 13px; }
+.dim-name { font-weight: 600; }
+.dim-score { color: var(--text3); font-size: 12px; }
+.dim-bar { height: 8px; background: #eef0f3; border-radius: 4px; overflow: hidden; }
+.dim-fill { height: 100%; border-radius: 4px; transition: width .4s; }
+
+.sug-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.sug-item:last-child { border-bottom: none; }
+.sug-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+.sug-index { width: 22px; height: 22px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex-shrink: 0; }
+.sug-title { font-weight: 600; }
+.sug-body { color: var(--text2); font-size: 13px; margin-bottom: 6px; }
+.sug-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.task-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.task-item:last-child { border-bottom: none; }
+.task-check { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; font-size: 13px; color: #fff; }
+.task-check.done { background: var(--ok); border-color: var(--ok); }
+.task-body { flex: 1; min-width: 0; }
+.task-title { font-weight: 600; }
+.task-title.done { text-decoration: line-through; color: var(--text3); }
+.task-meta { font-size: 12px; color: var(--text3); }
+
+.timeline { position: relative; padding-left: 20px; }
+.timeline::before { content: ''; position: absolute; left: 6px; top: 4px; bottom: 4px; width: 2px; background: var(--border); }
+.tl-item { position: relative; padding: 0 0 16px 12px; }
+.tl-item::before { content: ''; position: absolute; left: -18px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--primary); border: 2px solid #fff; box-shadow: 0 0 0 2px var(--primary-light); }
+.tl-time { font-size: 12px; color: var(--text3); }
+.tl-content { font-size: 13px; }
+
+.empty { text-align: center; color: var(--text3); padding: 24px 0; font-size: 13px; }
+
+.modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 100; display: flex; align-items: center; justify-content: center; }
+.modal { background: #fff; border-radius: 14px; width: 560px; max-width: 94vw; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+.modal-h { padding: 16px 20px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+.modal-b { padding: 18px 20px; }
+.modal-f { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+
+/* 配置页 */
+.config-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #eef2ff 0%, #f5f6f8 100%); }
+.config-card { width: 460px; max-width: 92vw; }
+.config-logo { text-align: center; margin-bottom: 20px; }
+.config-logo .logo { width: 52px; height: 52px; border-radius: 14px; background: var(--primary); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; margin-bottom: 10px; }
+.config-logo h1 { font-size: 20px; }
+.config-logo p { color: var(--text3); font-size: 13px; margin-top: 4px; }
+
+/* 登录/角色选择页 */
+.role-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #eef2ff 0%, #f5f6f8 100%); }
+.role-card-box { width: 480px; max-width: 94vw; }
+.role-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.role-option { border: 2px solid var(--border); border-radius: 10px; padding: 14px; cursor: pointer; text-align: center; transition: .15s; background: #fff; }
+.role-option:hover { border-color: #c3cdfa; }
+.role-option.active { border-color: var(--primary); background: var(--primary-light); }
+.role-option .ric { font-size: 24px; }
+.role-option .rn { font-size: 14px; font-weight: 600; margin-top: 4px; }
+.role-option .rd { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1f2329; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 13px; z-index: 999; opacity: 0; transition: .3s; pointer-events: none; }
+.toast.show { opacity: 1; }
+
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th, .tbl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.tbl th { color: var(--text3); font-weight: 600; font-size: 12px; background: #fafbfc; width: 100px; }
+
+.comment-item { display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.comment-item:last-child { border-bottom: none; }
+.comment-avatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 14px; }
+.comment-body { flex: 1; min-width: 0; }
+.comment-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.comment-name { font-weight: 600; font-size: 13px; }
+.comment-time { font-size: 11px; color: var(--text3); }
+.comment-text { font-size: 13px; color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- 配置页（首次使用，填 Supabase 连接信息） -->
+<div id="configPage" class="config-page hidden">
+  <div class="config-card card">
+    <div class="config-logo">
+      <div class="logo">🩺</div>
+      <h1>VIP 患者个案协同管理平台</h1>
+      <p>第一步 · 配置云数据库连接</p>
+    </div>
+    <div class="card-b">
+      <div class="field">
+        <label>Supabase 项目 URL</label>
+        <input id="cfg-url" placeholder="https://xxxx.supabase.co">
+      </div>
+      <div class="field">
+        <label>anon 公钥（API Key）</label>
+        <input id="cfg-key" placeholder="eyJhbGciOi...">
+      </div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px;">连接信息会保存在本机浏览器，供整个团队共用同一个云端库。怎么获取？见 <a href="#help" id="cfg-help-link" style="color:var(--primary);">使用说明</a>。</p>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="saveConfig()">连接云数据库</button>
+    </div>
+  </div>
+</div>
+
+<!-- 角色选择页 -->
+<div id="rolePage" class="role-page hidden">
+  <div class="role-card-box card">
+    <div class="card-h">选择你的端口 <span style="font-weight:400;font-size:12px;color:var(--text3);">免登录 · 数据云端同步</span></div>
+    <div class="card-b">
+      <div class="role-pick" id="rolePick"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 主应用 -->
+<div id="app" class="hidden">
+  <div class="topbar">
+    <div class="brand"><span class="logo">🩺</span>个案协同管理平台<span class="sub">VIP 长程治疗</span></div>
+    <div class="spacer"></div>
+    <span class="sync-dot" id="syncDot"><span class="dot"></span><span id="syncText">已同步</span></span>
+    <span class="role-badge" id="topRoleBadge"></span>
+    <button class="logout" onclick="logout()">切换端口</button>
+  </div>
+  <div class="layout">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main" id="mainContent"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<div id="modalRoot"></div>
+
+<script>
+/* ==================== 常量 ==================== */
+const ROLES = [
+  { key:'butler',   name:'管家',         emoji:'🏠', color:'#f5a623', desc:'患者沟通与生活陪伴' },
+  { key:'counsel',  name:'个体咨询师',   emoji:'💬', color:'#4c6ef5', desc:'心理支持与康复节点判断' },
+  { key:'group',    name:'团体咨询师',   emoji:'👥', color:'#18a058', desc:'团体治疗与情绪观察' },
+  { key:'doctor',   name:'医生',         emoji:'🩺', color:'#e5484d', desc:'治疗决策与药物管理' },
+  { key:'nurse',    name:'护理',         emoji:'💊', color:'#8b5cf6', desc:'日常护理与依从执行' },
+  { key:'companion', name:'陪伴师',      emoji:'🤝', color:'#0ca5e9', desc:'日常陪伴与任务执行协同' },
+];
+
+const DIMENSIONS = [
+  { key:'emotion',   name:'情绪稳定度',  desc:'情绪波动、低落、烦躁的频率与强度' },
+  { key:'impulse',   name:'冲动/易怒',   desc:'团体中"像炸弹"般的爆发倾向' },
+  { key:'selfharm',  name:'自伤风险',    desc:'以自伤行为控制父母等自伤风险' },
+  { key:'compliance',name:'治疗依从',    desc:'对住院/治疗安排的配合与接纳度' },
+  { key:'addiction', name:'成瘾行为',    desc:'烟（2包/天）与手机游戏成瘾程度' },
+  { key:'family',    name:'家庭冲突',    desc:'与父母矛盾激化、无力感' },
+  { key:'social',    name:'社交退缩',    desc:'同龄人社交回避程度' },
+  { key:'boredom',   name:'无聊/空虚感', desc:'住院无聊、缺少意义感' },
+  { key:'revenge',   name:'报复/制造混乱',desc:'不愿住院的报复心与制造混乱倾向' },
+  { key:'medication',name:'药物稳定性',  desc:'服药稳定度（反向，越高越稳）' },
+];
+
+const NAV = {
+  butler:   ['overview','concept','observe','suggest','task','node','comment'],
+  counsel:  ['overview','concept','observe','suggest','task','node','comment'],
+  group:    ['overview','concept','observe','suggest','task','node','comment'],
+  doctor:   ['overview','concept','observe','suggest','task','node','comment'],
+  nurse:    ['overview','concept','observe','suggest','task','node','comment'],
+  parent:   ['overview','concept','node','comment','patient'],  // 家长只读（仅家长网页）
+  companion:['overview','concept','observe','suggest','task','node','comment'], // 陪伴师全权限
+};
+
+// 兼容旧引用：陪伴师承担原 parent 端口在主工作台的位置
+const COMPANION_KEY = 'companion';
+const NAV_META = {
+  overview:{ name:'工作台概览', ic:'📊' },
+  concept:{ name:'个案概念化', ic:'🧠' },
+  observe:{ name:'心理现状与观察', ic:'📝' },
+  suggest:{ name:'每日执行建议', ic:'📋' },
+  task:{ name:'任务与分工', ic:'✅' },
+  node:{ name:'治疗节点', ic:'🎯' },
+  comment:{ name:'协作留言', ic:'💬' },
+  patient:{ name:'患者档案', ic:'🪪' },
+};
+
+/* ==================== Supabase 连接 ==================== */
+const CFG_KEY = 'vip_case_supabase_v1';
+let sb = null;
+
+// 内置连接配置（已填好，无需手动输入）
+const DEFAULT_CONFIG = {
+  url: 'https://xcspeyhdpfipqfrgsvqc.supabase.co',
+  key: 'sb_publishable_XPJCK0MjjTGtTwc-GhqHQQ_NJcQO9js'
+};
+
+function getConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CFG_KEY));
+    if (saved && saved.url && saved.key) return saved;
+  } catch(e) {}
+  return DEFAULT_CONFIG;
+}
+function initSupabase() {
+  const cfg = getConfig();
+  if (!cfg || !cfg.url || !cfg.key) return false;
+  sb = window.supabase.createClient(cfg.url, cfg.key);
+  return true;
+}
+
+/* ==================== 状态 ==================== */
+let currentRole = null;
+let currentPage = 'overview';
+let cache = { state:null, obs:[], sug:null, tasks:[], nodes:[], comments:[], conceptualization:null };
+
+/* ==================== 工具函数 ==================== */
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function roleByKey(k) { return ROLES.find(r => r.key === k); }
+function todayStr() { const d = new Date(); return d.toISOString().slice(0,10); }
+function fmtTime(s) {
+  if (!s) return '';
+  const d = new Date(s);
+  if (isNaN(d)) return String(s);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function setSync(ok) {
+  const el = document.getElementById('syncDot');
+  el.className = 'sync-dot' + (ok ? '' : ' offline');
+  document.getElementById('syncText').textContent = ok ? '已同步' : '同步中…';
+}
+
+/* ==================== 启动 ==================== */
+function boot() {
+  if (initSupabase()) {
+    showRolePage();
+  } else {
+    document.getElementById('configPage').classList.remove('hidden');
+  }
+}
+
+function saveConfig() {
+  const url = document.getElementById('cfg-url').value.trim();
+  const key = document.getElementById('cfg-key').value.trim();
+  if (!url || !key) { toast('请填写 URL 和 anon Key'); return; }
+  localStorage.setItem(CFG_KEY, JSON.stringify({ url, key }));
+  if (initSupabase()) {
+    // 测试连接
+    sb.from('patient_state').select('*').limit(1).then(() => {
+      toast('连接成功');
+      document.getElementById('configPage').classList.add('hidden');
+      showRolePage();
+    }).catch(e => {
+      toast('连接失败，请检查 URL 和 Key');
+    });
+  }
+}
+
+function showRolePage() {
+  document.getElementById('configPage').classList.add('hidden');
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('rolePage').classList.remove('hidden');
+  document.getElementById('rolePick').innerHTML = ROLES.map(r => `
+    <div class="role-option" data-role="${r.key}">
+      <div class="ric">${r.emoji}</div>
+      <div class="rn">${r.name}</div>
+      <div class="rd">${r.desc}</div>
+    </div>`).join('');
+  document.querySelectorAll('.role-option').forEach(el => {
+    el.addEventListener('click', () => login(el.dataset.role));
+  });
+}
+
+async function login(roleKey) {
+  currentRole = roleKey;
+  document.getElementById('rolePage').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  renderSidebar();
+  await loadAll();
+  go('overview');
+}
+
+function logout() {
+  currentRole = null;
+  document.getElementById('app').classList.add('hidden');
+  showRolePage();
+}
+
+function renderSidebar() {
+  const r = roleByKey(currentRole);
+  document.getElementById('topRoleBadge').innerHTML = `<span class="dot" style="background:${r.color}"></span>${r.name}`;
+  document.getElementById('sidebar').innerHTML = NAV[currentRole].map(k => `
+    <div class="nav-item" data-page="${k}"><span class="ic">${NAV_META[k].ic}</span>${NAV_META[k].name}</div>`).join('');
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', () => go(el.dataset.page));
+  });
+}
+
+function go(page) {
+  currentPage = page;
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.page === page));
+  renderPage(page);
+}
+
+/* ==================== 数据加载 ==================== */
+async function loadAll() {
+  setSync(false);
+  try {
+    const [st, ob, sg, tk, nd, cm, cc] = await Promise.all([
+      sb.from('patient_state').select('*').order('updated_at', { ascending:false }).limit(1),
+      sb.from('observations').select('*').order('created_at', { ascending:false }),
+      sb.from('suggestions').select('*').eq('sug_date', todayStr()).limit(1),
+      sb.from('tasks').select('*').order('created_at', { ascending:false }),
+      sb.from('nodes').select('*').order('created_at', { ascending:false }),
+      sb.from('comments').select('*').order('created_at', { ascending:false }),
+      sb.from('case_conceptualization').select('*').order('concept_date', { ascending:false }).limit(1),
+    ]);
+    cache.state = st.data && st.data[0] ? st.data[0] : null;
+    cache.obs = ob.data || [];
+    cache.sug = sg.data && sg.data[0] ? sg.data[0] : null;
+    cache.tasks = tk.data || [];
+    cache.nodes = nd.data || [];
+    cache.comments = cm.data || [];
+    cache.conceptualization = cc.data && cc.data[0] ? cc.data[0] : null;
+  } catch(e) {
+    console.error(e);
+  }
+  setSync(true);
+}
+
+function getScores() {
+  if (cache.state && cache.state.scores) return cache.state.scores;
+  return {};
+}
+
+/* ==================== 页面渲染 ==================== */
+function renderPage(page) {
+  const c = document.getElementById('mainContent');
+  const map = { overview:renderOverview, concept:renderConcept, observe:renderObserve, suggest:renderSuggest, task:renderTask, node:renderNode, comment:renderComment, patient:renderPatient };
+  (map[page] || renderOverview)(c);
+}
+
+function riskLevel() {
+  const s = getScores();
+  let max = 0;
+  ['emotion','impulse','selfharm','compliance','addiction','family','boredom','revenge'].forEach(k => { max = Math.max(max, s[k]||0); });
+  if (max >= 8) return 'high';
+  if (max >= 6) return 'mid';
+  return 'low';
+}
+function riskLabel(l) { return { high:'高风险', mid:'中风险', low:'低风险' }[l]; }
+function riskColor(l) { return { high:'var(--danger)', mid:'#b87600', low:'var(--ok)' }[l]; }
+
+function dimColor(score, key) {
+  if (key === 'medication') { // 反向：越高越稳（绿）
+    if (score >= 7) return 'var(--ok)';
+    if (score >= 4) return 'var(--warn)';
+    return 'var(--danger)';
+  }
+  if (score >= 8) return 'var(--danger)';
+  if (score >= 6) return 'var(--warn)';
+  return 'var(--ok)';
+}
+
+/* ---- 概览 ---- */
+function renderOverview(c) {
+  const lv = riskLevel();
+  const r = roleByKey(currentRole);
+  const myNodes = cache.nodes.filter(n => n.dept === currentRole && n.status !== 'done');
+  const sugItems = cache.sug ? (cache.sug.items || []) : [];
+  // 各端口待办任务统计（实时，含完成情况）
+  const todoByDept = {};
+  const doneByDept = {};
+  ROLES.filter(x=>x.key!=='parent').forEach(x => { todoByDept[x.key] = 0; doneByDept[x.key] = 0; });
+  cache.tasks.forEach(t => {
+    if (t.status === 'done') doneByDept[t.dept] = (doneByDept[t.dept] || 0) + 1;
+    else todoByDept[t.dept] = (todoByDept[t.dept] || 0) + 1;
+  });
+  const totalTodo = Object.values(todoByDept).reduce((a,b)=>a+b,0);
+  const totalDone = Object.values(doneByDept).reduce((a,b)=>a+b,0);
+  const totalAll = totalTodo + totalDone;
+  const overallPct = totalAll ? Math.round(totalDone/totalAll*100) : 0;
+  // 每个端口的进度行：待办数 + 已完成数 + 进度条
+  const deptProgressRows = ROLES.filter(x=>x.key!=='parent').map(x => {
+    const todo = todoByDept[x.key];
+    const done = doneByDept[x.key];
+    const all = todo + done;
+    const pct = all ? Math.round(done/all*100) : 0;
+    return `<div style="display:flex;align-items:center;gap:6px;margin:4px 0">
+      <span style="font-size:11px;width:14px">${x.emoji}</span>
+      <span style="font-size:11px;width:56px;text-align:left;color:var(--text2)">${x.name}</span>
+      <div style="flex:1;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct>=100?'#18a058':'var(--primary)'};border-radius:3px"></div></div>
+      <span style="font-size:10px;color:var(--text3);white-space:nowrap">${done}/${all}</span>
+    </div>`;
+  }).join('');
+
+  c.innerHTML = `
+    <div class="grid grid-4">
+      <div class="card stat"><div class="stat-label">综合风险等级</div><div class="stat-value" style="color:${riskColor(lv)}">${riskLabel(lv)}</div><div class="stat-foot">${highDims()}</div></div>
+      <div class="card stat"><div class="stat-label">今日执行建议</div><div class="stat-value">${sugItems.length}</div><div class="stat-foot">${sugItems.filter(i=>i.status==='done').length} 条已完成</div></div>
+      <div class="card stat"><div class="stat-label">协同任务进度</div><div class="stat-value">${totalDone}<span style="font-size:13px;color:var(--text3)">/${totalAll}</span></div><div class="stat-foot">完成 ${overallPct}% · 待办 ${totalTodo}</div></div>
+      <div class="card stat"><div class="stat-label">进行中治疗节点</div><div class="stat-value">${myNodes.length}</div><div class="stat-foot">${r.name}负责</div></div>
+    </div>
+    <div class="card section-gap"><div class="card-b">
+      <div class="card-title">各端口待办与完成情况 <span class="card-sub">所有端口协同进度实时可见</span></div>
+      ${deptProgressRows}
+    </div></div>
+    <div class="grid grid-2 section-gap">
+      <div class="card"><div class="card-b">
+        <div class="card-title">心理现状速览 ${currentRole==='doctor'||currentRole==='counsel'?'<span class="ct-action" onclick="location.href=\'#\'">点击维度可调整 → 心理现状页</span>':''}</div>
+        ${renderDimBars()}
+      </div></div>
+      <div class="card"><div class="card-b">
+        <div class="card-title">今日重点 ${currentRole!=='parent'?'<span class="ct-action" id="sug-gen-btn">重新生成</span><span class="ct-action" id="sug-dispatch-all-btn" style="margin-left:8px">一键生成各端口任务</span>':''}</div>
+        <div id="overview-sugs"></div>
+      </div></div>
+    </div>
+    <div class="card section-gap"><div class="card-b">
+      <div class="card-title">最新协同动态</div>
+      <div class="timeline">${renderTimeline()}</div>
+    </div></div>
+  `;
+
+  const showSugs = sugItems.slice(0, 4);
+  document.getElementById('overview-sugs').innerHTML = showSugs.length ? showSugs.map(i => sugItemHtml(i)).join('') : '<div class="empty">暂无建议</div>';
+  const gb = document.getElementById('sug-gen-btn');
+  if (gb) gb.addEventListener('click', async () => { await generateSuggestions(); renderOverview(document.getElementById('mainContent')); });
+  const dab = document.getElementById('sug-dispatch-all-btn');
+  if (dab) dab.addEventListener('click', async () => { await dispatchAllTasks(); });
+}
+
+function highDims() {
+  const s = getScores();
+  const names = [];
+  ['family','impulse','addiction'].forEach(k => { if ((s[k]||0) >= 8) names.push(DIMENSIONS.find(d=>d.key===k).name); });
+  return names.length ? '重点：' + names.join('、') : '总体可控';
+}
+
+function renderDimBars() {
+  return DIMENSIONS.map(d => {
+    const s = getScores()[d.key] || 0;
+    return `<div class="dim-row"><div class="dim-head"><span class="dim-name">${d.name}</span><span class="dim-score">${s}/10 · ${d.desc}</span></div><div class="dim-bar"><div class="dim-fill" style="width:${s*10}%;background:${dimColor(s,d.key)}"></div></div></div>`;
+  }).join('');
+}
+
+function renderTimeline() {
+  const events = [];
+  cache.comments.forEach(cm => events.push({ time: cm.created_at, text: `💬 ${cm.role_name}：${cm.content}`, }));
+  cache.tasks.filter(t=>t.status==='done').forEach(t => events.push({ time: t.created_at, text: `✅ 完成「${t.title}」` }));
+  events.sort((a,b) => new Date(b.time) - new Date(a.time));
+  return events.slice(0,8).map(e => `<div class="tl-item"><div class="tl-time">${fmtTime(e.time)}</div><div class="tl-content">${esc(e.text)}</div></div>`).join('') || '<div class="empty">暂无动态</div>';
+}
+
+function sugItemHtml(i) {
+  const pri = { high:['badge-red','高优先级'], mid:['badge-orange','中优先级'], low:['badge-green','低优先级'] }[i.priority] || ['badge-gray',''];
+  const st = { todo:['badge-gray','待执行'], doing:['badge-blue','执行中'], done:['badge-green','已完成'] }[i.status] || ['badge-gray',''];
+  return `<div class="sug-item"><div class="sug-head"><span class="sug-index">${i.idx}</span><span class="sug-title">${esc(i.title)}</span><span class="badge ${pri[0]}">${pri[1]}</span></div><div class="sug-body">${esc(i.body)}</div><div class="sug-meta"><span class="badge badge-blue">${esc(i.dept_name)}</span><span class="badge ${st[0]}">${st[1]}</span></div></div>`;
+}
+
+/* ---- 心理现状与观察 ---- */
+function renderObserve(c) {
+  c.innerHTML = `
+    <div class="grid grid-2">
+      <div class="card"><div class="card-b">
+        <div class="card-title">心理维度评估 ${(currentRole==='doctor'||currentRole==='counsel')?'<span class="ct-action" id="dim-edit-hint">点击维度调整评分</span>':''}</div>
+        <div id="dim-bars"></div>
+      </div></div>
+      <div class="card"><div class="card-b">
+        <div class="card-title">观察记录 ${currentRole!=='parent'?'<span class="ct-action" id="add-obs">+ 新增观察</span>':''}</div>
+        <div id="obs-list"></div>
+      </div></div>
+    </div>
+  `;
+  document.getElementById('dim-bars').innerHTML = renderDimBars();
+  if (currentRole === 'doctor' || currentRole === 'counsel') {
+    document.querySelectorAll('#dim-bars .dim-row').forEach(row => {
+      row.style.cursor = 'pointer';
+      const key = DIMENSIONS[Array.from(row.parentNode.children).indexOf(row)].key;
+      row.addEventListener('click', () => editScore(key));
+    });
+  }
+  document.getElementById('obs-list').innerHTML = cache.obs.length ? cache.obs.map(obsItemHtml).join('') : '<div class="empty">暂无观察</div>';
+  const ao = document.getElementById('add-obs');
+  if (ao) ao.addEventListener('click', openObsModal);
+}
+
+function obsItemHtml(o) {
+  const lv = { high:['badge-red','高风险'], mid:['badge-orange','中风险'], low:['badge-green','低风险'] }[o.risk_level] || ['badge-gray',''];
+  return `<div class="sug-item"><div class="sug-head"><span class="badge ${lv[0]}">${lv[1]}</span><span class="badge badge-gray">${esc(o.role_name)}</span>${o.dim_name?'<span class="badge badge-blue">'+esc(o.dim_name)+'</span>':''}<span class="card-sub" style="margin-left:auto">${fmtTime(o.created_at)}</span></div><div class="sug-body" style="margin:0">${esc(o.content)}</div></div>`;
+}
+
+async function editScore(key) {
+  const dim = DIMENSIONS.find(d => d.key === key);
+  const cur = getScores()[key] || 0;
+  const val = prompt(`调整「${dim.name}」评分 (0-10)：`, cur);
+  if (val === null) return;
+  const n = parseInt(val, 10);
+  if (isNaN(n) || n < 0 || n > 10) { toast('请输入 0-10 的整数'); return; }
+  const scores = { ...getScores(), [key]: n };
+  const r = roleByKey(currentRole);
+  if (cache.state) {
+    await sb.from('patient_state').update({ scores, updated_by: r.name, updated_at: new Date().toISOString() }).eq('id', cache.state.id);
+  } else {
+    await sb.from('patient_state').insert({ scores, updated_by: r.name });
+  }
+  await loadAll();
+  renderPage('observe');
+  toast('评分已更新');
+}
+
+function openObsModal() {
+  const dimOpts = DIMENSIONS.map(d => `<option value="${d.key}">${d.name}</option>`).join('');
+  openModal(`<div class="modal-h">新增观察记录<span class="ct-action" onclick="closeModal()">✕</span></div>
+    <div class="modal-b">
+      <div class="field"><label>关联维度</label><select id="obs-dim">${dimOpts}</select></div>
+      <div class="field"><label>风险等级</label><select id="obs-risk"><option value="low">低风险</option><option value="mid" selected>中风险</option><option value="high">高风险</option></select></div>
+      <div class="field"><label>观察内容</label><textarea id="obs-content" placeholder="记录本次观察到的具体行为、情绪、诱因…"></textarea></div>
+    </div>
+    <div class="modal-f"><button class="btn btn-outline" onclick="closeModal()">取消</button><button class="btn btn-primary" id="obs-save">保存</button></div>`);
+  document.getElementById('obs-save').addEventListener('click', async () => {
+    const dim = document.getElementById('obs-dim').value;
+    const dimName = DIMENSIONS.find(d=>d.key===dim).name;
+    const risk = document.getElementById('obs-risk').value;
+    const content = document.getElementById('obs-content').value.trim();
+    if (!content) { toast('请填写观察内容'); return; }
+    const r = roleByKey(currentRole);
+    await sb.from('observations').insert({ role: currentRole, role_name: r.name, dim, dim_name: dimName, risk_level: risk, content });
+    await loadAll();
+    closeModal();
+    renderPage('observe');
+    toast('观察已记录');
+  });
+}
+
+/* ---- 每日建议 ---- */
+function renderSuggest(c) {
+  const items = cache.sug ? (cache.sug.items || []) : [];
+  c.innerHTML = `<div class="card"><div class="card-b">
+    <div class="card-title">每日下一步执行建议 <span class="card-sub">${todayStr()} · ${items.length} 条</span>${currentRole!=='parent'?'<span class="ct-action" id="sug-regen" style="margin-left:auto">重新生成</span>':''}</div>
+    <div id="sug-list"></div>
+  </div></div>`;
+  document.getElementById('sug-list').innerHTML = items.length ? items.map((i,idx) => sugItemFullHtml(i, idx)).join('') : '<div class="empty">暂无建议，点击右上角重新生成</div>';
+  attachSugActions(items);
+  const rg = document.getElementById('sug-regen');
+  if (rg) rg.addEventListener('click', async () => { await generateSuggestions(); renderSuggest(document.getElementById('mainContent')); });
+}
+
+function sugItemFullHtml(i, idx) {
+  const pri = { high:['badge-red','高'], mid:['badge-orange','中'], low:['badge-green','低'] }[i.priority] || ['badge-gray',''];
+  const st = { todo:['badge-gray','待执行'], doing:['badge-blue','执行中'], done:['badge-green','已完成'] }[i.status] || ['badge-gray',''];
+  return `<div class="sug-item" data-idx="${idx}"><div class="sug-head"><span class="sug-index">${i.idx}</span><span class="sug-title">${esc(i.title)}</span><span class="badge ${pri[0]}">${pri[1]}</span><span class="badge ${st[0]}">${st[1]}</span></div><div class="sug-body">${esc(i.body)}</div><div class="sug-meta"><span class="badge badge-blue">${esc(i.dept_name)}</span>${i.created_at?`<span style="color:var(--text3);font-size:11px">🕒 ${fmtTime(i.created_at)}</span>`:''}${currentRole!=='parent'?`<button class="btn btn-sm btn-outline" data-act="status">标记执行</button><button class="btn btn-sm btn-primary" data-act="dispatch">分派任务</button>`:''}</div></div>`;
+}
+
+function attachSugActions(items) {
+  document.querySelectorAll('.sug-item[data-idx]').forEach(el => {
+    const idx = parseInt(el.dataset.idx, 10);
+    const item = items[idx];
+    el.querySelector('[data-act="status"]')?.addEventListener('click', async () => {
+      const next = { todo:'doing', doing:'done', done:'todo' }[item.status];
+      items[idx].status = next;
+      await saveSuggestions(items);
+      renderSuggest(document.getElementById('mainContent'));
+    });
+    el.querySelector('[data-act="dispatch"]')?.addEventListener('click', () => openDispatchModal(item, idx));
+  });
+}
+
+async function saveSuggestions(items) {
+  if (cache.sug) {
+    await sb.from('suggestions').update({ items }).eq('id', cache.sug.id);
+  } else {
+    await sb.from('suggestions').insert({ sug_date: todayStr(), items });
+  }
+  await loadAll();
+}
+
+async function generateSuggestions() {
+  // 先基于最新数据生成/刷新个案概念化，作为建议的依据
+  await generateConceptualization();
+  const cc = buildConceptualization();
+  const s = getScores();
+  const items = [];
+  let idx = 1;
+  const add = (title, body, dept, dept_name, priority) => { items.push({ idx: idx++, title, body, dept, dept_name, priority, status:'todo', created_at: new Date().toISOString() }); };
+
+  // 提取各端口最新留言/观察，构建「端口 -> 最新信息」映射，供建议按端口注入
+  const portCommentMap = {};
+  (cc.collab_points || []).forEach(cp => { if (!portCommentMap[cp.role]) portCommentMap[cp.role] = cp.content; });
+  const portObsMap = {};
+  (cc.obs_points || []).forEach(op => { if (!portObsMap[op.role]) portObsMap[op.role] = op.content; });
+  const latestComment = (cc.collab_points && cc.collab_points[0]) ? cc.collab_points[0].content : '';
+  const latestObs = (cc.obs_points && cc.obs_points[0]) ? cc.obs_points[0].content : '';
+  // 各端口最新信息合并摘要（用于兜底展示）
+  const allPortText = (cc.collab_points || []).map(cp => `${cp.role_name}：${cp.content}`).join('；');
+  const todayLabel = todayStr();
+
+  // 按问题严重度排序，从最严重的问题出发生成建议
+  const sorted = [...cc.problems].sort((a,b) => b.severity - a.severity);
+  const usedTargets = new Set();
+
+  // 每个问题生成一条核心建议（优先处理高严重度问题）
+  for (const p of sorted) {
+    const key = p.dim;
+    if (usedTargets.has(key)) continue;
+    usedTargets.add(key);
+    switch(key) {
+      case 'family':
+        add('启动家庭缓和会谈', `${todayLabel} 家庭冲突评分为 ${p.severity}/10，个体咨询师本周内安排父母共同参与的会谈，明确矛盾点、制定沟通改进方案。${portCommentMap['nurse']||portCommentMap['counsel']?'协同要点：'+(portCommentMap['nurse']||portCommentMap['counsel']):''}`, 'counsel', '个体咨询师', p.severity>=8?'high':'mid');
+        break;
+      case 'impulse':
+        add('团体情绪管理介入', `${todayLabel} 易怒/冲动评分为 ${p.severity}/10，团体咨询师设计情绪识别与放松训练，预设降噪机制，降低爆发频率。${portCommentMap['group']||portCommentMap['nurse']?'协同要点：'+(portCommentMap['group']||portCommentMap['nurse']):''}`, 'group', '团体咨询师', p.severity>=8?'high':'mid');
+        break;
+      case 'selfharm':
+        add('自伤风险监测与家庭干预', `${todayLabel} 自伤风险评分为 ${p.severity}/10，医生联合个体咨询师做家庭干预，切断"自伤-妥协"循环，必要时24小时监测。${portCommentMap['doctor']||portObsMap['doctor']?'医生信息：'+(portCommentMap['doctor']||portObsMap['doctor']):''}`, 'doctor', '医生', 'high');
+        break;
+      case 'addiction':
+        add('执行戒烟减量计划', `${todayLabel} 成瘾行为评分为 ${p.severity}/10，医生制定逐步递减的戒烟目标，护理每日记录吸烟量并反馈。${portObsMap['butler']||portCommentMap['nurse']?'观察：'+(portObsMap['butler']||portCommentMap['nurse']):''}`, 'doctor', '医生', 'high');
+        add('落实手机2小时/天', `${todayLabel} 管家协助执行每日2小时手机计划，游戏分段，用散步/打球/画画替代，并记录当日执行情况。${portObsMap['butler']?'管家观察：'+portObsMap['butler']:''}`, 'butler', '管家', 'mid');
+        break;
+      case 'compliance':
+        add('改变沟通引导方式', `${todayLabel} 依从性评分为 ${p.severity}/10，患者能听进去话但需换方式，咨询师用接纳式引导替代说教式，减少对管控的抵抗。${portCommentMap['nurse']?'护理反馈：'+portCommentMap['nurse']:''}`, 'counsel', '个体咨询师', 'mid');
+        break;
+      case 'revenge':
+        add('制造混乱倾向疏导', `${todayLabel} 报复倾向评分为 ${p.severity}/10，咨询师识别报复心来源，用可替代方式满足其"被听见"的需求，防患于未然。${portCommentMap['group']?'团体反馈：'+portCommentMap['group']:''}`, 'counsel', '个体咨询师', 'mid');
+        break;
+      case 'boredom':
+        add('安排陪伴与兴趣活动', `${todayLabel} 无聊感评分为 ${p.severity}/10，陪伴师安排散步、打球、画画等活动，缓解住院无聊感。${portObsMap['nurse']?'护理观察：'+portObsMap['nurse']:''}`, 'companion', '陪伴师', 'mid');
+        break;
+      case 'emotion':
+        add('情绪稳定日常监测', `${todayLabel} 情绪不稳评分为 ${p.severity}/10，管家与护理每日记录情绪波动时段与诱因，异常及时上报医生。${portCommentMap['nurse']?'当日护理观察：'+portCommentMap['nurse']:''}`, 'nurse', '护理', 'mid');
+        break;
+      case 'medication':
+        add('药物方案复评', `${todayLabel} 药物稳定性评分为 ${p.severity}/10，医生复评是否需要调整剂量，确保长程稳定。${portObsMap['doctor']?'医生观察：'+portObsMap['doctor']:''}`, 'doctor', '医生', 'high');
+        break;
+    }
+  }
+
+  // 兜底，保证至少10条
+  if (items.length < 10) {
+    add('保持治疗联盟沟通', `${todayLabel} 陪伴师每日一次温和沟通，持续建立信任关系，记录患者当天反馈。`, 'companion', '陪伴师', 'low');
+    add('记录药物服用情况', `${todayLabel} 护理确认每日按时服药并记录，异常及时反馈医生。`, 'nurse', '护理', 'low');
+  }
+
+  const finalItems = items.slice(0, 10);
+  await saveSuggestions(finalItems);
+  toast('已基于当日个案概念化生成 ' + finalItems.length + ' 条建议');
+}
+
+async function dispatchAllTasks() {
+  const sug = cache.sug;
+  const items = sug ? (sug.items || []) : [];
+  if (!items.length) { toast('暂无今日建议，请先生成建议'); return; }
+  // 去重：已有同标题+同端口且未完成的任务则跳过；管家已指派的同名任务不覆盖（管家权级更高）
+  const existing = cache.tasks.filter(t => t.status !== 'done');
+  const existingSet = new Set(existing.map(t => `${t.dept}|${t.title}`));
+  const butlerTitles = new Set(existing.filter(t => (t.source||'system')==='butler').map(t => t.title));
+  let created = 0, skipped = 0;
+  for (const it of items) {
+    // 归属缺失或无法识别的端口，优先派给陪伴师
+    const knownKeys = ROLES.map(r => r.key);
+    let dept = knownKeys.includes(it.dept) ? it.dept : 'companion';
+    const deptName = it.dept_name || (ROLES.find(r=>r.key===dept)||{}).name || '陪伴师';
+    // 管家已指派过该标题任务，系统不再重复生成
+    if (butlerTitles.has(it.title)) { skipped++; continue; }
+    const key = `${dept}|${it.title}`;
+    if (existingSet.has(key)) { skipped++; continue; }
+    const { error } = await sb.from('tasks').insert({
+      title: it.title, body: it.body || '', dept, dept_name: deptName,
+      priority: it.priority || 'mid', status: 'todo', due: todayStr(), source: 'system'
+    });
+    if (error) { console.error('生成任务失败', error); continue; }
+    existingSet.add(key);
+    created++;
+  }
+  await loadAll();
+  renderOverview(document.getElementById('mainContent'));
+  toast(`系统已生成 ${created} 条任务（跳过 ${skipped} 条），各端口待办已更新`);
+}
+
+function openDispatchModal(item, idx) {
+  const deptOpts = ROLES.filter(r=>r.key!=='parent').map(r => `<option value="${r.key}" ${r.key===item.dept?'selected':''}>${r.name}</option>`).join('');
+  openModal(`<div class="modal-h">分派任务到端口<span class="ct-action" onclick="closeModal()">✕</span></div>
+    <div class="modal-b">
+      <div class="field"><label>任务标题</label><input id="d-title" value="${esc(item.title)}"></div>
+      <div class="field"><label>任务说明</label><textarea id="d-body">${esc(item.body)}</textarea></div>
+      <div class="field"><label>负责端口</label><select id="d-dept">${deptOpts}</select></div>
+      <div class="field"><label>优先级</label><select id="d-pri"><option value="high" ${item.priority==='high'?'selected':''}>高</option><option value="mid" ${item.priority==='mid'?'selected':''}>中</option><option value="low" ${item.priority==='low'?'selected':''}>低</option></select></div>
+      <div class="field"><label>截止日期</label><input type="date" id="d-due"></div>
+    </div>
+    <div class="modal-f"><button class="btn btn-outline" onclick="closeModal()">取消</button><button class="btn btn-primary" id="d-save">分派</button></div>`);
+  document.getElementById('d-save').addEventListener('click', async () => {
+    const title = document.getElementById('d-title').value.trim();
+    const dept = document.getElementById('d-dept').value;
+    const deptName = ROLES.find(r=>r.key===dept).name;
+    if (!title) { toast('请填写任务标题'); return; }
+    const body = document.getElementById('d-body').value.trim();
+    const priority = document.getElementById('d-pri').value;
+    const due = document.getElementById('d-due').value;
+    // 管家指派权级高于系统分派：若存在同标题的系统任务，则覆盖其端口，而非新增重复
+    const existingSys = cache.tasks.find(t => t.title === title && (t.source||'system') === 'system' && t.status !== 'done');
+    if (existingSys) {
+      await sb.from('tasks').update({ dept, dept_name: deptName, priority, due, body, source: 'butler' }).eq('id', existingSys.id);
+    } else {
+      await sb.from('tasks').insert({
+        title, body, dept, dept_name: deptName,
+        priority, status: 'todo', due, source: 'butler'
+      });
+    }
+    // 分派后回写「每日执行建议」的负责端口（用 item.idx 序号精确定位，避免数组下标错位）
+    try {
+      const latest = await sb.from('suggestions').select('*').eq('sug_date', todayStr()).limit(1);
+      const sug = latest.data && latest.data[0];
+      if (sug && Array.isArray(sug.items)) {
+        const items = sug.items.map(it => (it.idx === item.idx ? { ...it, dept, dept_name: deptName } : it));
+        await sb.from('suggestions').update({ items }).eq('id', sug.id);
+      }
+    } catch(e) { console.error('回写负责端口失败', e); }
+    await loadAll();
+    closeModal();
+    renderPage('suggest');
+    toast('任务已分派，负责端口已更新');
+  });
+}
+
+/* ---- 任务 ---- */
+function renderTask(c) {
+  const mine = cache.tasks.filter(t => t.dept === currentRole);
+  const others = cache.tasks.filter(t => t.dept !== currentRole);
+  c.innerHTML = `<div class="grid grid-2">
+    <div class="card"><div class="card-b"><div class="card-title">${roleByKey(currentRole).name}的任务 <span class="card-sub">${mine.length} 项</span></div><div id="task-mine"></div></div></div>
+    <div class="card"><div class="card-b"><div class="card-title">各部门任务看板</div><div id="task-others"></div></div></div>
+  </div>`;
+  document.getElementById('task-mine').innerHTML = mine.length ? mine.map(taskItemHtml).join('') : '<div class="empty">暂无任务</div>';
+  document.getElementById('task-others').innerHTML = others.length ? others.map(taskItemHtml).join('') : '<div class="empty">其他端口暂无任务</div>';
+  attachTaskActions();
+}
+
+function taskItemHtml(t) {
+  const pri = { high:'badge-red', mid:'badge-orange', low:'badge-green' }[t.priority] || 'badge-gray';
+  const done = t.status === 'done';
+  const srcLabel = (t.source||'system')==='butler' ? '<span class="badge badge-blue" style="margin-left:6px">管家指派</span>' : '<span class="badge badge-gray" style="margin-left:6px">系统分派</span>';
+  return `<div class="task-item" data-task="${t.id}"><div class="task-check ${done?'done':''}" data-tcheck>${done?'✓':''}</div><div class="task-body"><div class="task-title ${done?'done':''}">${esc(t.title)}</div><div class="task-meta">${esc(t.dept_name)} · ${t.due?'截止 '+esc(t.due)+' · ':''}<span class="badge ${pri}">${t.priority==='high'?'高':t.priority==='mid'?'中':'低'}</span>${srcLabel}<span style="margin-left:8px;color:var(--text3)">🕒 指派 ${fmtTime(t.created_at)}</span></div></div></div>`;
+}
+
+function attachTaskActions() {
+  document.querySelectorAll('.task-item[data-task]').forEach(el => {
+    const id = el.dataset.task;
+    el.querySelector('[data-tcheck]').addEventListener('click', async () => {
+      const t = cache.tasks.find(x => x.id === id);
+      const next = t.status === 'done' ? 'todo' : 'done';
+      await sb.from('tasks').update({ status: next }).eq('id', id);
+      await loadAll();
+      renderPage('task');
+    });
+  });
+}
+
+/* ---- 治疗节点 ---- */
+function renderNode(c) {
+  c.innerHTML = `<div class="card"><div class="card-b">
+    <div class="card-title">治疗节点 <span class="card-sub">康复里程碑</span>${currentRole!=='parent'?'<span class="ct-action" id="add-node" style="margin-left:auto">+ 新增节点</span>':''}</div>
+    <div id="node-list"></div>
+  </div></div>`;
+  document.getElementById('node-list').innerHTML = cache.nodes.map(nodeItemHtml).join('') || '<div class="empty">暂无节点</div>';
+  attachNodeActions();
+  const an = document.getElementById('add-node');
+  if (an) an.addEventListener('click', () => openNodeModal());
+}
+
+function nodeItemHtml(n) {
+  const st = { pending:['badge-gray','待启动'], doing:['badge-blue','进行中'], done:['badge-green','已完成'] }[n.status] || ['badge-gray','待启动'];
+  return `<div class="sug-item" data-node="${n.id}"><div class="sug-head"><span class="sug-title">${esc(n.title)}</span><span class="badge ${st[0]}">${st[1]}</span><span class="badge badge-blue">${esc(n.dept_name)}</span></div><div class="sug-body">${esc(n.description)}</div>${n.target_date?'<div class="sug-meta"><span>目标日期：'+esc(n.target_date)+'</span></div>':''}${currentRole!=='parent'?`<div class="sug-meta" style="margin-top:6px">${n.status!=='done'?'<button class="btn btn-sm btn-outline" data-nact="advance">'+ (n.status==='pending'?'开始':'完成') +'</button>':''}</div>`:''}</div>`;
+}
+
+function attachNodeActions() {
+  document.querySelectorAll('[data-node]').forEach(el => {
+    const id = el.dataset.node;
+    el.querySelector('[data-nact="advance"]')?.addEventListener('click', async () => {
+      const n = cache.nodes.find(x => x.id === id);
+      const next = n.status === 'pending' ? 'doing' : 'done';
+      await sb.from('nodes').update({ status: next }).eq('id', id);
+      await loadAll();
+      renderPage('node');
+    });
+  });
+}
+
+function openNodeModal(existing) {
+  const deptOpts = ROLES.filter(r=>r.key!=='parent').map(r => `<option value="${r.key}" ${existing&&existing.dept===r.key?'selected':''}>${r.name}</option>`).join('');
+  openModal(`<div class="modal-h">${existing?'编辑':'新增'}治疗节点<span class="ct-action" onclick="closeModal()">✕</span></div>
+    <div class="modal-b">
+      <div class="field"><label>节点标题</label><input id="n-title" value="${existing?esc(existing.title):''}"></div>
+      <div class="field"><label>节点说明</label><textarea id="n-desc">${existing?esc(existing.description):''}</textarea></div>
+      <div class="field"><label>负责端口</label><select id="n-dept">${deptOpts}</select></div>
+      <div class="field"><label>目标日期</label><input type="date" id="n-date" value="${existing?esc(existing.target_date):''}"></div>
+    </div>
+    <div class="modal-f"><button class="btn btn-outline" onclick="closeModal()">取消</button><button class="btn btn-primary" id="n-save">保存</button></div>`);
+  document.getElementById('n-save').addEventListener('click', async () => {
+    const title = document.getElementById('n-title').value.trim();
+    if (!title) { toast('请填写节点标题'); return; }
+    const dept = document.getElementById('n-dept').value;
+    const deptName = ROLES.find(r=>r.key===dept).name;
+    const data = { title, description: document.getElementById('n-desc').value.trim(), dept, dept_name: deptName, target_date: document.getElementById('n-date').value };
+    if (existing) { await sb.from('nodes').update(data).eq('id', existing.id); }
+    else { await sb.from('nodes').insert(data); }
+    await loadAll();
+    closeModal();
+    renderPage('node');
+  });
+}
+
+/* ---- 协作留言 ---- */
+function renderComment(c) {
+  c.innerHTML = `<div class="card"><div class="card-b">
+    <div class="card-title">协作留言 <span class="card-sub">6 个端口实时沟通</span></div>
+    <div id="comment-list"></div>
+    <div class="field" style="margin-top:14px">
+      <textarea id="comment-input" placeholder="输入留言，回车或点发送…"></textarea>
+    </div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" id="comment-send">发送留言</button></div>
+  </div></div>`;
+  document.getElementById('comment-list').innerHTML = cache.comments.length ? cache.comments.slice().reverse().map(commentItemHtml).join('') : '<div class="empty">暂无留言，来发第一条吧</div>';
+  const send = async () => {
+    const content = document.getElementById('comment-input').value.trim();
+    if (!content) { toast('请输入留言内容'); return; }
+    const r = roleByKey(currentRole);
+    await sb.from('comments').insert({ role: currentRole, role_name: r.name, content });
+    // 协作留言自动同步为观察记录，作为个案分析决策的更新材料
+    await syncCommentToObservation(currentRole, r.name, content);
+    document.getElementById('comment-input').value = '';
+    await loadAll();
+    renderPage('comment');
+    toast('留言已发送，并同步至观察记录');
+  };
+  document.getElementById('comment-send').addEventListener('click', send);
+  document.getElementById('comment-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+}
+
+function commentItemHtml(cm) {
+  const r = roleByKey(cm.role) || { color:'#8b93a1' };
+  const colors = { butler:'#f5a623', counsel:'#4c6ef5', group:'#18a058', doctor:'#e5484d', nurse:'#8b5cf6', parent:'#0ca5e9', companion:'#0ca5e9' };
+  return `<div class="comment-item"><div class="comment-avatar" style="background:${colors[cm.role]||'#8b93a1'}">${esc(cm.role_name||'?').slice(0,1)}</div><div class="comment-body"><div class="comment-head"><span class="comment-name">${esc(cm.role_name)}</span><span class="comment-time">${fmtTime(cm.created_at)}</span></div><div class="comment-text">${esc(cm.content)}</div></div></div>`;
+}
+
+// 根据留言内容关键词智能匹配维度 key
+function detectDim(text) {
+  const kw = [
+    ['selfharm',  '自伤|割腕|划伤|伤害自己|自杀|想死|轻生'],
+    ['impulse',   '易怒|发火|爆发|冲动|失控|发脾气|像炸弹'],
+    ['addiction', '烟|抽烟|吸烟|游戏|手机|上网|网瘾'],
+    ['family',    '父母|爸爸|妈妈|家庭|家人|吵架|矛盾|亲子'],
+    ['compliance','住院|出院|依从|配合|抵触|抵抗|管控|不想住'],
+    ['emotion',   '情绪|低落|烦躁|难过|焦虑|心情'],
+    ['boredom',   '无聊|空虚|没事|陪伴|活动|散步|打球|画画'],
+    ['revenge',   '报复|制造混乱|捣乱|故意|整人'],
+    ['social',    '社交|同伴|同龄|朋友|退缩'],
+    ['medication','吃药|服药|药物|药量|剂量'],
+  ];
+  for (const [key, re] of kw) {
+    if (new RegExp(re).test(text)) return key;
+  }
+  return 'emotion'; // 默认归到情绪维度
+}
+
+// 把协作留言同步沉淀为一条观察记录
+async function syncCommentToObservation(role, roleName, content) {
+  const dim = detectDim(content);
+  const dimName = DIMENSIONS.find(d => d.key === dim)?.name || '情绪稳定度';
+  const risk = /自伤|自杀|想死|轻生|割腕|逃跑|离院|翻墙/.test(content) ? 'high'
+             : /易怒|发火|爆发|冲突升级|拒药|停药|不肯吃/.test(content) ? 'mid' : 'mid';
+  await sb.from('observations').insert({
+    role, role_name: roleName, dim, dim_name: dimName, risk_level: risk,
+    content: '[协作留言] ' + content
+  });
+}
+
+/* ==================== 个案概念化引擎 ==================== */
+// 核心：根据各端口每日数据（评分 + 观察记录）动态生成个案概念化，
+// 作为「每日建议」和「治疗节点」的推理依据。
+
+function buildConceptualization() {
+  const s = getScores();
+  const problems = [];
+  const protective = [];
+  const intervention = [];
+
+  // ===== 动态协同分析：从各端口最新留言 + 观察记录提取"当日协同要点" =====
+  // 关键：按端口去重，保证【所有端口】的信息都被汇总，而不是只取全局最新几条（避免某端口刷屏掩盖其他端口）
+  const allComments = (cache.comments || []).slice().sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+  const allObs = (cache.obs || []).slice().sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+
+  // 每个端口取最新一条留言（去重，覆盖所有端口）
+  const seenCommentRoles = new Set();
+  const portComments = [];
+  for (const c of allComments) {
+    if (seenCommentRoles.has(c.role)) continue;
+    seenCommentRoles.add(c.role);
+    portComments.push(c);
+    if (portComments.length >= 6) break;
+  }
+  // 每个端口取最新一条观察（去重）
+  const seenObsRoles = new Set();
+  const portObs = [];
+  for (const o of allObs) {
+    if (seenObsRoles.has(o.role)) continue;
+    seenObsRoles.add(o.role);
+    portObs.push(o);
+    if (portObs.length >= 6) break;
+  }
+
+  // 协同要点：各端口最新留言
+  const collabPoints = portComments.map(c => ({
+    role_name: c.role_name || '端口',
+    role: c.role,
+    content: c.content,
+    time: c.created_at
+  }));
+  // 观察要点：各端口最新观察记录
+  const obsPoints = portObs.map(o => ({
+    role_name: o.role_name || '端口',
+    dim_name: o.dim_name || '',
+    risk: o.risk_level || 'mid',
+    content: o.content,
+    time: o.created_at
+  }));
+
+  // 问题清单（含成因机制 + 证据来源）
+  if ((s.family||0) >= 7) problems.push({ name:'家庭冲突激化', severity:(s.family||0), mechanism:'亲子在"管控 vs 自主"上长期对抗，患者以无力感应对，父母以"戒烟/限手机"施压，形成权力拉锯。', evidence:'观察记录（家庭冲突维度高）；父母要求戒烟、限手机2小时。', dim:'family' });
+  if ((s.impulse||0) >= 7) problems.push({ name:'易怒/冲动爆发', severity:(s.impulse||0), mechanism:'情绪调节能力不足，压力累积后以"爆炸式"外化，团体场景易被触发。', evidence:'团体咨询师：团体中像炸弹，一点小事对同伴发火。', dim:'impulse' });
+  if ((s.addiction||0) >= 7) problems.push({ name:'成瘾行为（烟+游戏）', severity:(s.addiction||0), mechanism:'以吸烟（一天两包）和游戏作为情绪逃避与即时满足的出口，兼具夸大编造倾向（可能为寻求关注或夸大依赖）。', evidence:'管家：手机电脑成瘾，一天两包烟，有夸大编造倾向。', dim:'addiction' });
+  if ((s.selfharm||0) >= 6) problems.push({ name:'自伤行为（控制父母）', severity:(s.selfharm||0), mechanism:'自伤被工具化，用于在家庭冲突中获取控制权、迫使父母妥协。', evidence:'医生：用自伤行为控制父母。', dim:'selfharm' });
+  if ((s.compliance||0) >= 6) problems.push({ name:'治疗依从性差', severity:(s.compliance||0), mechanism:'对住院/管控安排有抵抗，对治疗消极，不愿住院，报复心强、想制造混乱。', evidence:'咨询师：对住院消极，称无聊不想住；对时间管控抵抗。', dim:'compliance' });
+  if ((s.revenge||0) >= 6) problems.push({ name:'报复/制造混乱倾向', severity:(s.revenge||0), mechanism:'被强制住院带来的失控感，转化为"制造混乱以重获掌控"的报复性应对。', evidence:'团体咨询师：报复心强，想制造混乱。', dim:'revenge' });
+  if ((s.boredom||0) >= 6) problems.push({ name:'无聊/空虚感', severity:(s.boredom||0), mechanism:'住院生活单调、缺乏有意义的活动与陪伴，加重情绪低落与抵抗。', evidence:'护理：住院无聊，需要陪伴。', dim:'boredom' });
+  if ((s.emotion||0) >= 6) problems.push({ name:'情绪不稳', severity:(s.emotion||0), mechanism:'情绪波动大，作为上述多因素交织的核心表现。', evidence:'综合评分与观察。', dim:'emotion' });
+
+  // 保护因素 / 资源
+  protective.push({ name:'能听进话（可引导）', detail:'咨询师反馈：患者能听进去话，只需改变引导方式——这是建立治疗联盟的突破口。' });
+  protective.push({ name:'同龄人社交能力尚可', detail:'团体咨询师：同龄人社交可，可作为团体治疗的正向资源。' });
+  protective.push({ name:'有明确兴趣点', detail:'喜欢散步、打球、画画，可作为替代成瘾行为的活动资源。' });
+  protective.push({ name:'药物依从稳定', detail:'医生：药物服用稳定，调整倾向小，为长程治疗提供稳定基底。' });
+  if ((s.social||0) <= 4) protective.push({ name:'社交退缩程度低', detail:'社交退缩评分 ' + (s.social||0) + '/10，社交功能相对保留。' });
+
+  // 干预策略（对应到部门）
+  intervention.push({ strategy:'改变引导方式，用接纳式沟通替代说教', target:'家庭冲突、依从', dept:'counsel', dept_name:'个体咨询师' });
+  intervention.push({ strategy:'团体情绪调节训练 + 降噪机制', target:'易怒爆发', dept:'group', dept_name:'团体咨询师' });
+  intervention.push({ strategy:'戒烟减量 + 手机限时2小时/天的结构化执行', target:'成瘾行为', dept:'doctor', dept_name:'医生' });
+  intervention.push({ strategy:'以兴趣活动（散步/打球/画画）替代成瘾，安排陪伴', target:'无聊、成瘾', dept:'butler', dept_name:'管家' });
+  intervention.push({ strategy:'自伤风险监测 + 家庭干预，切断"自伤控制父母"循环', target:'自伤行为', dept:'doctor', dept_name:'医生' });
+  intervention.push({ strategy:'每日情绪与服药监测', target:'情绪不稳', dept:'nurse', dept_name:'护理' });
+
+  // 风险预警
+  const risks = [];
+  if ((s.selfharm||0) >= 7) risks.push('自伤高风险，需24小时监测');
+  if ((s.impulse||0) >= 8) risks.push('冲动爆发风险高，团体/冲突场景需预设预案');
+  if ((s.revenge||0) >= 7) risks.push('报复性制造混乱倾向，需防患于未然');
+  if ((s.family||0) >= 9) risks.push('家庭冲突处于临界，家庭干预刻不容缓');
+  // 从各端口最新留言/观察中识别新增高风险信号（关键词）
+  const allRecentText = (allComments.map(c=>c.content).concat(allObs.map(o=>o.content))).join('；');
+  const riskKw = [
+    ['自杀|不想活|想死|轻生', '留言中出现自杀相关表述，需立即评估并启动危机干预'],
+    ['逃跑|离院|翻墙|出走', '出现离院/逃跑意向，需加强看护'],
+    ['冲突升级|打起来|动手|吵架升级', '家庭/团体冲突有升级迹象'],
+    ['拒绝服药|停药|不肯吃药', '出现拒药信号，需医生关注'],
+    ['发烧|外伤|摔伤|身体不适', '出现躯体异常，需医护核查']
+  ];
+  riskKw.forEach(([re, msg]) => { if (new RegExp(re).test(allRecentText)) risks.push(msg); });
+  const riskWarning = risks.length ? [...new Set(risks)].join('；') : '当前无紧急风险，维持常规监测。';
+
+  // 患者画像（一句话概括）
+  const profile = '17岁女性，情绪障碍（未定型），核心为"家庭冲突-失控-抵抗"的恶性循环：亲子权力拉锯→以自伤/报复/成瘾获取掌控→依从性下降→住院无聊加剧情绪问题。干预突破口是"能听进话但需换方式引导"及同龄社交资源。';
+
+  return { profile, problems, protective_factors: protective, intervention, risk_warning: riskWarning, collab_points: collabPoints, obs_points: obsPoints };
+}
+
+// 基于当日个案概念化动态生成「今日治疗节点」（决策节点，非里程碑）
+function buildDailyNodes() {
+  const cc = buildConceptualization();
+  const s = getScores();
+  const nodes = [];
+  const todayLabel = todayStr();
+
+  // 从最严重的问题中抽取当日治疗节点（每个高严重度问题对应一个当日决策动作）
+  const sorted = [...cc.problems].sort((a,b) => b.severity - a.severity);
+  const nodeMap = {
+    family:   { title:'今日节点：家庭缓和会谈落地', detail:'安排或确认今日家庭会谈，明确矛盾点与沟通方案。', dept:'counsel', dept_name:'个体咨询师' },
+    impulse:  { title:'今日节点：团体降噪与情绪调节', detail:'团体场景预设降噪机制，训练情绪识别与放松。', dept:'group', dept_name:'团体咨询师' },
+    selfharm: { title:'今日节点：自伤风险24小时监测', detail:'启动自伤监测，切断"自伤-妥协"循环。', dept:'doctor', dept_name:'医生' },
+    addiction:{ title:'今日节点：戒烟减量与手机限时', detail:'执行递减戒烟目标与每日2小时手机计划。', dept:'doctor', dept_name:'医生' },
+    compliance:{ title:'今日节点：接纳式沟通引导', detail:'用接纳式引导替代说教，降低对管控的抵抗。', dept:'counsel', dept_name:'个体咨询师' },
+    revenge:  { title:'今日节点：报复倾向疏导', detail:'识别报复心来源，用可替代方式满足被听见需求。', dept:'counsel', dept_name:'个体咨询师' },
+    boredom:  { title:'今日节点：陪伴与兴趣活动安排', detail:'安排散步/打球/画画，缓解住院无聊。', dept:'companion', dept_name:'陪伴师' },
+    emotion:  { title:'今日节点：情绪波动监测', detail:'记录情绪波动时段与诱因，异常上报医生。', dept:'nurse', dept_name:'护理' },
+    medication:{ title:'今日节点：药物方案复评', detail:'复评药物稳定性，确认是否调整剂量。', dept:'doctor', dept_name:'医生' },
+  };
+
+  for (const p of sorted) {
+    const n = nodeMap[p.dim];
+    if (!n) continue;
+    nodes.push({ ...n, severity: p.severity, trigger: `${p.name}评分 ${p.severity}/10`, date: todayLabel });
+    if (nodes.length >= 5) break; // 每日最多展示5个当日节点
+  }
+  return nodes;
+}
+
+async function generateConceptualization() {
+  const cc = buildConceptualization();
+  const data = {
+    concept_date: todayStr(),
+    profile: cc.profile,
+    problems: cc.problems,
+    protective_factors: cc.protective_factors,
+    intervention: cc.intervention,
+    risk_warning: cc.risk_warning,
+    updated_at: new Date().toISOString(),
+  };
+  if (cache.conceptualization && cache.conceptualization.concept_date === todayStr()) {
+    await sb.from('case_conceptualization').update(data).eq('id', cache.conceptualization.id);
+  } else {
+    await sb.from('case_conceptualization').insert(data);
+  }
+  await loadAll();
+}
+
+function renderConcept(c) {
+  // 用实时构建，确保「当日协同要点」随最新留言/数据即时刷新
+  const cc = buildConceptualization();
+  const s = getScores();
+
+  c.innerHTML = `
+    <div class="card"><div class="card-b">
+      <div class="card-title">个案概念化 <span class="badge badge-blue" style="font-size:11px">CSY</span> <span class="card-sub">${cache.conceptualization ? '更新于 ' + fmtTime(cache.conceptualization.updated_at) : '实时生成'}</span>
+        ${currentRole!=='parent'?'<span class="ct-action" id="cc-regen" style="margin-left:auto">基于最新数据重新生成</span>':''}
+      </div>
+
+      <div style="background:var(--primary-light);border-radius:10px;padding:14px;margin-bottom:16px">
+        <div style="font-weight:700;margin-bottom:4px;color:var(--primary)">🧠 患者画像 <span class="badge badge-blue" style="font-size:11px">CSY</span></div>
+        <div style="font-size:13px;line-height:1.7">${esc(cc.profile)}</div>
+      </div>
+
+      <div class="section-label" style="font-size:12px;color:var(--text3);font-weight:700;margin:14px 0 8px">问题清单与成因机制</div>
+      ${(cc.problems||[]).map(p => `
+        <div style="display:flex;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+              <span style="font-weight:600">${esc(p.name)}</span>
+              <span class="badge ${p.severity>=8?'badge-red':p.severity>=6?'badge-orange':'badge-green'}">${p.severity}/10</span>
+            </div>
+            <div style="font-size:12px;color:var(--text2);margin-bottom:4px"><b>成因机制：</b>${esc(p.mechanism)}</div>
+            <div style="font-size:12px;color:var(--text3)"><b>证据：</b>${esc(p.evidence)}</div>
+          </div>
+        </div>`).join('')}
+
+      <div class="grid grid-2" style="margin-top:14px">
+        <div>
+          <div class="section-label" style="font-size:12px;color:var(--text3);font-weight:700;margin:0 0 8px">💪 保护因素 / 资源</div>
+          ${(cc.protective_factors||[]).map(f => `
+            <div style="padding:10px;background:#f6f9f6;border-radius:8px;margin-bottom:6px">
+              <div style="font-weight:600;font-size:13px">${esc(f.name)}</div>
+              <div style="font-size:12px;color:var(--text2)">${esc(f.detail)}</div>
+            </div>`).join('')}
+        </div>
+        <div>
+          <div class="section-label" style="font-size:12px;color:var(--text3);font-weight:700;margin:0 0 8px">🎯 当前干预策略</div>
+          ${(cc.intervention||[]).map(it => `
+            <div style="padding:10px;background:#f6f8ff;border-radius:8px;margin-bottom:6px">
+              <div style="font-weight:600;font-size:13px">${esc(it.strategy)}</div>
+              <div style="font-size:12px;color:var(--text2)">目标：${esc(it.target)} · <span class="badge badge-blue">${esc(it.dept_name)}</span></div>
+            </div>`).join('')}
+        </div>
+      </div>
+
+      <div style="margin-top:14px;padding:12px;background:${/紧急|高风险/.test(cc.risk_warning)?'var(--danger-light)':'var(--warn-light)'};border-radius:10px">
+        <span style="font-weight:700">⚠️ 风险预警：</span><span style="font-size:13px">${esc(cc.risk_warning)}</span>
+      </div>
+
+      <div class="section-label" style="font-size:12px;color:var(--text3);font-weight:700;margin:16px 0 8px">📌 今日治疗节点（随当日数据动态决策）</div>
+      ${buildDailyNodes().map(n => `
+        <div style="display:flex;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;align-items:center">
+          <div style="flex:1">
+            <div style="font-weight:600;font-size:13px">${esc(n.title)} <span class="badge ${n.severity>=8?'badge-red':n.severity>=6?'badge-orange':'badge-green'}" style="font-size:10px">${n.severity}/10</span></div>
+            <div style="font-size:12px;color:var(--text2);margin-top:2px">${esc(n.detail)}</div>
+            <div style="font-size:11px;color:var(--text3);margin-top:2px">触发：${esc(n.trigger)} · 日期 ${esc(n.date)}</div>
+          </div>
+          <span class="badge badge-blue">${esc(n.dept_name)}</span>
+        </div>`).join('')}
+
+      <div class="section-label" style="font-size:12px;color:var(--text3);font-weight:700;margin:16px 0 8px">📡 当日协同要点（实时来自各端口留言与数据）</div>
+      <div class="grid grid-2">
+        <div>
+          <div style="font-size:12px;color:var(--text2);font-weight:600;margin-bottom:6px">💬 最新协作留言</div>
+          ${(cc.collab_points||[]).length ? cc.collab_points.map(cp => `
+            <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px">
+              <div style="font-size:12px;font-weight:600">${esc(cp.role_name)} <span style="color:var(--text3);font-weight:400">· ${fmtTime(cp.time)}</span></div>
+              <div style="font-size:12px;color:var(--text2);margin-top:2px">${esc(cp.content)}</div>
+            </div>`).join('') : '<div class="empty">暂无留言</div>'}
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--text2);font-weight:600;margin-bottom:6px">🔍 最新观察记录</div>
+          ${(cc.obs_points||[]).length ? cc.obs_points.map(op => `
+            <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px">
+              <div style="font-size:12px;font-weight:600">${esc(op.role_name)} <span class="badge ${op.risk==='high'?'badge-red':op.risk==='mid'?'badge-orange':'badge-green'}" style="font-size:10px">${op.risk==='high'?'高风险':op.risk==='mid'?'中风险':'低风险'}</span></div>
+              <div style="font-size:12px;color:var(--text2);margin-top:2px">${esc(op.content)}</div>
+            </div>`).join('') : '<div class="empty">暂无观察记录</div>'}
+        </div>
+      </div>
+    </div></div>
+  `;
+
+  const rg = document.getElementById('cc-regen');
+  if (rg) rg.addEventListener('click', async () => { await generateConceptualization(); renderConcept(document.getElementById('mainContent')); toast('概念化已基于最新数据更新'); });
+}
+
+/* ---- 患者档案 ---- */
+function renderPatient(c) {
+  c.innerHTML = `<div class="grid grid-2">
+    <div class="card"><div class="card-b"><div class="card-title">基本信息</div>
+      <table class="tbl"><tr><th>姓名</th><td>林小雅（化名）</td></tr><tr><th>年龄</th><td>17 岁</td></tr><tr><th>性别</th><td>女</td></tr><tr><th>诊断</th><td>情绪障碍（未定型），家庭冲突，网络/烟草成瘾</td></tr><tr><th>治疗阶段</th><td>长程治疗（预计 3-6 个月）</td></tr><tr><th>级别</th><td>VIP</td></tr></table>
+    </div></div>
+    <div class="card"><div class="card-b"><div class="card-title">关键临床信息摘要</div>
+      ${clinicalSummary()}
+    </div></div>
+  </div>`;
+}
+
+function clinicalSummary() {
+  const items = [
+    ['🏠','管家','手机/电脑成瘾，喜欢玩游戏；一天两包烟（有夸大编造倾向）；对医院时间管控有抵抗。'],
+    ['💬','个体咨询师','患者能听进去话，但需改变方式和引导方式；负责改善行为方式与家庭矛盾激化。'],
+    ['👥','团体咨询师','团体中非常易怒（像炸弹），对治疗消极，不愿住院、报复心强；同龄人社交尚可。'],
+    ['🩺','医生','患者用自伤行为控制父母；药物服用稳定、调整倾向小。'],
+    ['💊','护理','住院感觉无聊，喜欢散步/打球/画画，需陪伴及陪伴费用决策。'],
+    ['🏡','家庭要求','父母要求：戒烟、手机每天不超过 2 小时。'],
+  ];
+  return items.map(([e,dept,txt]) => `<div style="display:flex;gap:10px;padding:10px;background:#fafbfc;border-radius:8px;margin-bottom:8px"><span style="font-size:18px">${e}</span><div><span class="badge badge-blue" style="margin-right:6px">${dept}</span><span style="font-size:13px">${txt}</span></div></div>`).join('');
+}
+
+/* ==================== 通用 ==================== */
+function openModal(html) {
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = `<div class="modal-mask"><div class="modal">${html}</div></div>`;
+  root.querySelector('.modal-mask').addEventListener('click', (e) => { if (e.target.classList.contains('modal-mask')) closeModal(); });
+}
+function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
+
+boot();
+</script>
+</body>
+</html>
