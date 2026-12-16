@@ -710,10 +710,27 @@ async function generateSuggestions() {
     }
   }
 
-  // 兜底，保证至少10条
+  // 兜底 1：常规兜底建议
   if (items.length < 10) {
     add('保持治疗联盟沟通', `${todayLabel} 陪伴师每日一次温和沟通，持续建立信任关系，记录患者当天反馈。`, 'companion', '陪伴师', 'low');
     add('记录药物服用情况', `${todayLabel} 护理确认每日按时服药并记录，异常及时反馈医生。`, 'nurse', '护理', 'low');
+  }
+  // 兜底 2：仍不足10条时，从当日未完成任务补齐（评分好转时保证建议完整）
+  if (items.length < 10) {
+    const existingTitles = new Set(items.map(i => i.title));
+    const undone = (cache.tasks || []).filter(t => t.status !== 'done' && !existingTitles.has(t.title) && t.due === todayLabel);
+    for (const t of undone) {
+      if (items.length >= 10) break;
+      add(t.title, t.body || `${todayLabel} ${t.dept_name || ''}跟进落实该任务。`, t.dept, t.dept_name || t.dept, t.priority || 'mid');
+    }
+    // 若当日任务也不足，取所有未完成任务补齐
+    if (items.length < 10) {
+      const undoneAll = (cache.tasks || []).filter(t => t.status !== 'done' && !existingTitles.has(t.title));
+      for (const t of undoneAll) {
+        if (items.length >= 10) break;
+        add(t.title, t.body || `${todayLabel} ${t.dept_name || ''}跟进落实该任务。`, t.dept, t.dept_name || t.dept, t.priority || 'mid');
+      }
+    }
   }
 
   const finalItems = items.slice(0, 10);
